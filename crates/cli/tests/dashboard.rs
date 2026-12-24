@@ -300,3 +300,124 @@ esac
         .join("config/jarforge/connections/github/last_verified")
         .exists());
 }
+
+#[test]
+fn dashboard_verifies_existing_profiles_only_and_never_shows_provider_payload() {
+    let fixture = Temp::new("verify");
+    let bin = fixture.0.join("bin");
+    fs::create_dir(&bin).unwrap();
+    let root = fixture.0.join("config/jarforge/connections");
+    for dir in [root.join("supabase"), root.join("vercel")] {
+        fs::create_dir_all(dir).unwrap();
+    }
+    for dir in [
+        fixture.0.join("config/jarforge"),
+        root.clone(),
+        root.join("supabase"),
+        root.join("vercel"),
+    ] {
+        fs::set_permissions(dir, fs::Permissions::from_mode(0o700)).unwrap();
+    }
+    for (exe, body) in [
+        (
+            "supabase",
+            r#"#!/bin/sh
+[ -z "$SUPABASE_ACCESS_TOKEN" ] || exit 90
+if [ "$1" = "--version" ]; then printf '3.8.0\n'; exit; fi
+[ "$*" = 'projects list --output json' ] || exit 91
+[ "$SUPABASE_HOME" = "$HOME/supabase" ] || exit 92
+printf '%s\n' '[{"id":"private-project-test-never-expose"}]'
+"#,
+        ),
+        (
+            "vercel",
+            r#"#!/bin/sh
+[ -z "$VERCEL_TOKEN" ] || exit 90
+if [ "$1" = "--version" ]; then printf '69.10.0\n'; exit; fi
+[ "$1" = "--global-config" ] && [ "$2" = "$HOME/vercel" ] && [ "$3" = "whoami" ] || exit 91
+printf 'fixture-vercel\n'
+"#,
+        ),
+    ] {
+        fs::write(bin.join(exe), body).unwrap();
+        fs::set_permissions(bin.join(exe), fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let mut child = Process(
+        Command::new(env!("CARGO_BIN_EXE_jarforge"))
+            .arg("setup")
+            .env("PATH", &bin)
+            .env("HOME", &fixture.0)
+            .env("XDG_CONFIG_HOME", fixture.0.join("config"))
+            .env("XDG_DATA_HOME", fixture.0.join("data"))
+            .env("SUPABASE_ACCESS_TOKEN", "fixture-secret")
+            .env("VERCEL_TOKEN", "fixture-secret")
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    let mut reader = BufReader::new(child.0.stdout.take().unwrap());
+    let mut line = String::new();
+    reader.read_line(&mut line).unwrap();
+    let (addr, secret) = line
+        .trim()
+        .strip_prefix("Jarforge setup: http://")
+        .unwrap()
+        .split_once("/#")
+        .unwrap();
+    let token = format!("X-Jarforge-Session: {secret}\r\n");
+    let post = format!("{token}Origin: http://{addr}\r\nContent-Length: 0\r\n");
+    assert!(request(
+        addr,
+        "POST",
+        "/api/verify/vercel",
+        addr,
+        "Content-Length: 0\r\n"
+    )
+    .starts_with("HTTP/1.1 401"));
+    assert!(request(
+        addr,
+        "POST",
+        "/api/verify/vercel",
+        addr,
+        &format!("{token}Content-Length: 0\r\n")
+    )
+    .starts_with("HTTP/1.1 403"));
+    assert!(request(addr, "POST", "/api/verify/github", addr, &post).contains("no-profile"));
+    assert!(!root.join("github").exists());
+    for provider in ["supabase", "vercel"] {
+        let response = request(
+            addr,
+            "POST",
+            &format!("/api/verify/{provider}"),
+            addr,
+            &post,
+        );
+        assert!(response.starts_with("HTTP/1.1 200"));
+    }
+    for provider in ["supabase", "vercel"] {
+        let mut verified = false;
+        for _ in 0..30 {
+            let response = request(
+                addr,
+                "GET",
+                &format!("/api/verify/{provider}"),
+                addr,
+                &token,
+            );
+            assert!(!response.contains("fixture-secret"));
+            if response.contains("\"state\":\"verified\"") {
+                verified = true;
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        assert!(verified);
+        assert!(root.join(provider).join("last_verified").is_file());
+    }
+    let data = request(addr, "GET", "/api/status", addr, &token);
+    assert!(data.contains("fixture-vercel"));
+    assert!(!data.contains("private-project-test-never-expose"));
+    assert!(!data.contains("fixture-secret"));
+    assert!(request(addr, "GET", "/api/verify/unknown", addr, &token).starts_with("HTTP/1.1 404"));
+}

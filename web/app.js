@@ -4,6 +4,7 @@ history.replaceState(null,"",location.pathname);
 const message=document.getElementById("message");
 const refresh=document.getElementById("refresh");
 let loginTimer;
+const checkTimers={};
 const metadata={github:["GH","GitHub","Source control and pull requests"],supabase:["SB","Supabase","Database, auth and backend"],vercel:["▲","Vercel","Preview and deployment"]};
 const element=(tag,text,cls)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(cls)node.className=cls;return node};
 function render(data){
@@ -22,7 +23,7 @@ function render(data){
   const command=prior?"jarforge verify "+p.id:"jarforge connect "+p.id;card.append(element("code",command,"cmd"));
   const actions=element("div",undefined,"actions");const copy=element("button","Copy command");copy.type="button";
   copy.addEventListener("click",async()=>{try{await navigator.clipboard.writeText(command);copy.textContent="Copied";}catch{message.textContent="Select the command above and copy it manually."}});actions.append(copy);
-  const signup=element("a","Official signup");signup.href=p.signup;signup.target="_blank";signup.rel="noopener noreferrer";actions.append(signup);card.append(actions);if(p.id==="github"){const panel=element("div",undefined,"browser-login");panel.id="github-browser-login";panel.dataset.verified=prior?"yes":"no";card.append(panel)}cards.append(card);
+  const signup=element("a","Official signup");signup.href=p.signup;signup.target="_blank";signup.rel="noopener noreferrer";actions.append(signup);card.append(actions);const verifyPanel=element("div",undefined,"browser-login");verifyPanel.id="verify-"+p.id;verifyPanel.dataset.profile=p.profile_present?"yes":"no";card.append(verifyPanel);if(p.id==="github"){const panel=element("div",undefined,"browser-login");panel.id="github-browser-login";panel.dataset.verified=prior?"yes":"no";card.append(panel)}cards.append(card);
  }
  const panel=document.getElementById("workspaces");panel.replaceChildren();
  const workspaces=data.workspaces||{state:"unavailable",items:[]};
@@ -32,6 +33,27 @@ function render(data){
  else for(const w of workspaces.items){const line=element("div",undefined,"workspace-row");const info=element("div");info.append(element("strong",w.name),element("small",w.repository+" · "+w.path));line.append(info,element("span",w.path_available?"Path available":"Path unavailable",w.path_available?"tag good":"tag"));panel.append(line)}
  message.textContent="Local inventory checked. GitHub supports a fresh-profile browser sign-in preview; Supabase and Vercel use native terminal commands. Previously verified is not a live session check.";
  renderLogin(data.github_login||{state:"idle"});
+ for(const provider of data.connections)renderCheck(provider.id,(data.checks||{})[provider.id]||{state:"idle"});
+}
+function renderCheck(provider,state){
+ clearTimeout(checkTimers[provider]);
+ const panel=document.getElementById("verify-"+provider);if(!panel)return;panel.replaceChildren();
+ if(panel.dataset.profile!=="yes"&&state.state==="idle"){panel.hidden=true;return}panel.hidden=false;
+ if(state.state==="pending"){panel.append(element("p","Checking account access…"));checkTimers[provider]=setTimeout(()=>checkAction(provider,false),1000);return}
+ if(state.state==="verified")panel.append(element("p","Read-only access verified in this session.","login-good"));
+ if(state.state==="failed")panel.append(element("p","Verification failed. Reconnect in your terminal."));
+ const button=element("button","Verify account");button.type="button";
+ button.addEventListener("click",()=>{button.disabled=true;checkAction(provider,true)});panel.append(button);
+}
+async function checkAction(provider,start){
+ clearTimeout(checkTimers[provider]);
+ try{
+  const res=await fetch("/api/verify/"+provider,{method:start?"POST":"GET",headers:{"X-Jarforge-Session":secret},cache:"no-store"});
+  const result=await res.json();
+  if(!res.ok){message.textContent=result.error==="no-profile"?"Connect this account in your device terminal first.":"Cannot recheck this profile yet. A native operation may be active.";renderCheck(provider,{state:"idle"});return}
+  renderCheck(provider,result);
+  if(!start&&["verified","failed"].includes(result.state))await load(false);
+ }catch{message.textContent="Unable to check this private account profile. Reopen setup.";renderCheck(provider,{state:"idle"})}
 }
 const loginMessages={
  "busy":"Another profile operation is active. Wait and try again.",

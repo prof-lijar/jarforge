@@ -3,3 +3,5 @@
 .workspace-panel{background:#141b24;border:1px solid #273441;border-radius:10px;padding:14px 17px}.workspace-panel p{color:#a2aebb;font-size:13px;margin:2px 0 10px}.workspace-panel .cmd{margin-bottom:0}.workspace-row{display:flex;justify-content:space-between;gap:16px;padding:9px 0;align-items:center}.workspace-row+.workspace-row{border-top:1px solid #273441}.workspace-row small{display:block;font-size:11px;color:#a2aebb;margin-top:5px;overflow-wrap:anywhere}.workspace-row .tag{margin:0;flex:none}
 
 .browser-login{border-top:1px solid #273441;margin-top:14px;padding-top:12px;display:flex;flex-direction:column;gap:8px;align-items:flex-start}.browser-login p{min-height:0;margin:0}.browser-login .cmd{font-size:16px;letter-spacing:2px;margin:0}.browser-login a.button{display:inline-block}.browser-login .login-good{color:#9fdec3}
+
+[hidden]{display:none!important}

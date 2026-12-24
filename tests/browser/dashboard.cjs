@@ -72,6 +72,8 @@ esac
     assert.equal(await page.getByText("private-provider-output",{exact:false}).count(),0);
     await page.getByText("Last verified as fixture-user.",{exact:false}).waitFor();
     assert.equal(await page.getByText("ABCD-1234",{exact:true}).count(),0);
+    await page.getByRole("button",{name:"Verify account",exact:true}).click();
+    await page.getByText("Read-only access verified in this session.",{exact:true}).waitFor();
     await page.screenshot({path:path.join(out,"jarforge-connected-fixture.png"),fullPage:true});
     const mobile=await browser.newContext({viewport:{width:390,height:844},isMobile:true,deviceScaleFactor:1,hasTouch:true});
     const phone=await mobile.newPage();
