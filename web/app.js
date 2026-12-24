@@ -23,6 +23,12 @@ function render(data){
   copy.addEventListener("click",async()=>{try{await navigator.clipboard.writeText(command);copy.textContent="Copied";}catch{message.textContent="Select the command above and copy it manually."}});actions.append(copy);
   const signup=element("a","Official signup");signup.href=p.signup;signup.target="_blank";signup.rel="noopener noreferrer";actions.append(signup);card.append(actions);cards.append(card);
  }
+ const panel=document.getElementById("workspaces");panel.replaceChildren();
+ const workspaces=data.workspaces||{state:"unavailable",items:[]};
+ document.getElementById("workspace-count").textContent=workspaces.items.length+" registered";
+ if(workspaces.state!=="ok"){panel.append(element("p","Registry unavailable. Check the private workspace configuration directory."))}
+ else if(workspaces.items.length===0){panel.append(element("p","Choose an existing GitHub repository on this device. Jarforge only records the mapping; it never changes the repository."));panel.append(element("code","jarforge workspace add <name> <absolute-repo-path>","cmd"))}
+ else for(const w of workspaces.items){const line=element("div",undefined,"workspace-row");const info=element("div");info.append(element("strong",w.name),element("small",w.repository+" · "+w.path));line.append(info,element("span",w.path_available?"Path available":"Path unavailable",w.path_available?"tag good":"tag"));panel.append(line)}
  message.textContent="Local inventory checked. Run a provider's command in your terminal, complete its official browser login, then refresh here. Previously verified is not a live session check.";
 }
 async function load(force=false){

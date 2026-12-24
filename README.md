@@ -75,3 +75,15 @@ From a trusted Jarforge checkout, install the downloaded binary without a Rust c
 ```
 
 Use the x86-64 artifact on x86-64 Linux. The local installer refuses a corrupt digest before execution and retains any existing different installation unless explicit replacement is requested. The host still needs the baseline OS tools described above.
+
+
+### Register existing workspaces
+
+Jarforge can record an existing local GitHub checkout in its private per-user registry. It never clones, changes, executes, pushes, or deploys the repository during registration, and registration does not grant an agent access.
+
+```sh
+jarforge workspace add demo /absolute/canonical/path/to/demo
+jarforge workspace list
+```
+
+Use the actual Git root and an uncredentialed `https://github.com/owner/repo` or `git@github.com:owner/repo` origin. Symlink paths, nested paths, duplicate names, and origins containing secrets are rejected. Refresh the local dashboard to see the registry and whether each recorded path is still available. Path availability is not a verification of current Git origin or any cloud authorization. Supabase/Vercel project mapping and agent task permissions come later.
