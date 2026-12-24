@@ -1,4 +1,4 @@
-use crate::{connections, doctor};
+use crate::{connections, doctor, workspace};
 use std::{
     fs::File,
     io::{self, Read},
@@ -128,7 +128,7 @@ pub fn run(port: u16, idle_seconds: u64) -> Result<(), Box<dyn std::error::Error
                     last_refresh = Instant::now();
                 }
                 activity = Instant::now();
-                send(request,200,"application/json; charset=utf-8",format!("{{\"inventory\":{},\"connections\":{},\"connection_mode\":\"interactive-terminal\"}}",inventory,connections::status_json()));
+                send(request,200,"application/json; charset=utf-8",format!("{{\"inventory\":{},\"connections\":{},\"connection_mode\":\"interactive-terminal\",\"workspaces\":{}}}",inventory,connections::status_json(),workspace::snapshot_json()));
             }
             _ => error(request, 404),
         }

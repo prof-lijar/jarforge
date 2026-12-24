@@ -96,6 +96,7 @@ fn local_dashboard_token_host_origin_and_refresh() {
     assert!(status.starts_with("HTTP/1.1 200"));
     assert!(status.contains("\"command\":\"gh\""));
     assert!(status.contains("not-verified"));
+    assert!(status.contains(r#""workspaces":{"state":"ok","items":[]}"#));
     assert!(!status.contains("test-secret-not-for-browser"));
     assert!(!status.contains(secret));
     assert!(request(

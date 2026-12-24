@@ -2,10 +2,11 @@ mod connections;
 mod dashboard;
 mod doctor;
 mod paths;
+mod workspace;
 use doctor::{run_doctor, tool_plan};
 use std::{env, process::ExitCode};
 
-const HELP: &str = "Jarforge 0.1.0 — local-first developer workspace\n\nUsage:\n  jarforge doctor [--json] [--strict]   Inspect installed tools (read-only)\n  jarforge plan [--json]                Show the required and optional tools\n  jarforge setup [--port PORT]        Secure local setup dashboard\n  jarforge connect <provider>        Official interactive CLI sign-in\n  jarforge verify <provider>         Read-only provider check\n  jarforge connections               Show last verified connection states\n  jarforge --version                   Print the version\n  jarforge --help                      Show this help\n\nDoctor does not authenticate, install tools or modify project files.\n";
+const HELP: &str = "Jarforge 0.1.0 — local-first developer workspace\n\nUsage:\n  jarforge doctor [--json] [--strict]   Inspect installed tools (read-only)\n  jarforge plan [--json]                Show the required and optional tools\n  jarforge setup [--port PORT]        Secure local setup dashboard\n  jarforge connect <provider>        Official interactive CLI sign-in\n  jarforge verify <provider>         Read-only provider check\n  jarforge connections               Show last verified connection states\n  jarforge workspace add NAME PATH   Register an existing GitHub repository\n  jarforge workspace list            List registered workspaces\n  jarforge --version                   Print the version\n  jarforge --help                      Show this help\n\nDoctor does not authenticate, install tools or modify project files.\n";
 
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
@@ -51,6 +52,22 @@ fn main() -> ExitCode {
                 Ok(false) => ExitCode::from(1),
                 Err(e) => {
                     eprintln!("Connection operation failed: {e}");
+                    ExitCode::from(1)
+                }
+            }
+        }
+        Some("workspace") => {
+            let result = match args.as_slice() {
+                [_, cmd] if cmd == "list" => workspace::list(),
+                [_, cmd, name, path] if cmd == "add" => {
+                    workspace::add(name, std::path::Path::new(path))
+                }
+                _ => return ExitCode::from(64),
+            };
+            match result {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("Workspace operation failed: {e}");
                     ExitCode::from(1)
                 }
             }
