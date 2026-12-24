@@ -81,3 +81,18 @@ fn timeout_does_not_block_other_probes() {
         .unwrap()
         .contains("\"status\":\"timeout\""));
 }
+
+#[test]
+fn verbose_version_probes_do_not_close_pipes_early() {
+    let f = Fixture::new("verbose-version");
+    f.script("unzip", "printf 'UnZip 6.00\\n'; i=0; while [ \"$i\" -lt 1000 ]; do printf 'additional build feature details\\n'; i=$((i+1)); done");
+    f.script("jq", "printf 'jq-1.8.2\\n'");
+    let output = run(&["doctor", "--json"], &f.0);
+    assert!(output.status.success());
+    let text = String::from_utf8(output.stdout).unwrap();
+    assert!(
+        text.contains(r#""command":"unzip","profile":"core","status":"found","version":"6.00""#)
+    );
+    assert!(text.contains(r#""command":"jq","profile":"core","status":"found","version":"1.8.2""#));
+    assert!(!text.contains("additional build feature details"));
+}
