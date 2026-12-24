@@ -1,0 +1,10 @@
+# Glibc Linux releases verified 2026-12-24. Digests from official GitHub asset metadata, npm dist.integrity, Node SHASUMS256.
+# tool	arch	version	algorithm	digest	url	member
+gh	x86_64	2.108.0	sha256	09e70fd99387e52be0194131aafbac111d3404970ccc0a936f77654bba5f691e	https://github.com/cli/cli/releases/download/v2.108.0/gh_2.108.0_linux_amd64.tar.gz	gh_2.108.0_linux_amd64/bin/gh
+gh	aarch64	2.108.0	sha256	46bb1b078dc84ce817b6a14dc1eeb3e1d7c7e6c16f61a84b73ed8a2f4466df02	https://github.com/cli/cli/releases/download/v2.108.0/gh_2.108.0_linux_arm64.tar.gz	gh_2.108.0_linux_arm64/bin/gh
+supabase	x86_64	3.8.0	sha256	2400039a779e802bd6b347e153162b6bc22e9961d160e3fabe14d032a9dffc96	https://github.com/supabase/cli/releases/download/v3.8.0/supabase_3.8.0_linux_amd64.tar.gz	supabase
+supabase	aarch64	3.8.0	sha256	d2486d8b98861b051b54a68f6e8dfa79248d30eb3cf4902f6e980749324abe90	https://github.com/supabase/cli/releases/download/v3.8.0/supabase_3.8.0_linux_arm64.tar.gz	supabase
+vercel	x86_64	69.10.0	sha512	8350095d1eb6a15d9b1ada361524db986e62dfb7d19326a4a63ab215117538a3b6b15c35b355b886ac4b56b5232479305e9efdb76968ca1a6257f0b310dcbeb4	https://registry.npmjs.org/@vercel/vc-native-linux-x64/-/vc-native-linux-x64-69.10.0.tgz	package/bin/vercel
+vercel	aarch64	69.10.0	sha512	304975e41e6849a5b78dcd11f06474feedb09c06d6aeca08ffa3fcac8f63dd194b5b8a2e833c6f935a03f2d771ef704ae488bf304d4cf5d19edec48059ad037c	https://registry.npmjs.org/@vercel/vc-native-linux-arm64/-/vc-native-linux-arm64-69.10.0.tgz	package/bin/vercel
+node	x86_64	24.24.0	sha256	e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17	https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-x64.tar.xz	node-v24.24.0-linux-x64
+node	aarch64	24.24.0	sha256	1d72b6c0f94bed300f455af7a57c373b1b899cf6768c51176b336a200db5de31	https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-arm64.tar.xz	node-v24.24.0-linux-arm64

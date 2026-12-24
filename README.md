@@ -15,7 +15,7 @@ Early development. Source bootstrap and read-only CLI inventory are implemented.
 
 ## First development version (0.1.0)
 
-Requires Linux ARM64 or x86_64 and a working Rust 1.85+ toolchain to build from source. The bootstrap installs **Jarforge only** into your user-local bin directory. It doesn't install third-party tools, log into providers, modify system packages or expose a web server.
+Requires Linux ARM64 or x86_64 and a working Rust 1.85+ toolchain to build from source. The bootstrap installs Jarforge into your user-local bin directory. With `--tools`, it also installs a checksum-pinned managed bundle of GitHub CLI, Supabase CLI, native Vercel CLI and Node/npm into an isolated user-owned prefix. It does not log into providers, modify system packages or expose a web server.
 
 ```sh
 git clone https://github.com/prof-lijar/jarforge.git
@@ -30,3 +30,17 @@ cd jarforge
 `doctor --strict` exits with status 2 when a core tool is missing or the platform is unsupported. The inventory checks executable availability, not supported-version or provider authentication. Optional tools are not required. The source bootstrap refuses an existing different binary unless `--replace` is given, and supports a separate absolute `--bin-dir` for testing. No shell profile is modified.
 
 Development checks: `cargo test --locked --offline`, `bash -n install.sh`. See the PRD for next milestones: verified installer artifacts and third-party provisioning, dashboard/native provider sign-in, workspace policy, and engineering agents.
+
+### Managed provider tools (optional)
+
+```sh
+./install.sh --plan --tools
+./install.sh --install --tools
+# Use the managed toolchain in this shell, not globally:
+export PATH="${XDG_DATA_HOME:-$HOME/.local/share}/jarforge/toolchain/current/bin:$PATH"
+jarforge doctor
+```
+
+Or run `scripts/provision-tools.sh --plan` / `--apply` independently. The lock covers glibc Linux x86-64 and ARM64; it uses exact official GitHub release hashes, npm dist.integrity and Node distribution hashes. Existing system CLI installations, login sessions and shell startup files are untouched. No npm lifecycle scripts, sudo, or third-party remote shell installers. Git, Python, curl, CA certificates, jq, tar, unzip, xz and basic OS utilities must be supplied by the host OS; this prototype never installs system packages automatically. The managed bundle is not automatically used by existing agents; opt into the separate PATH. Provider account sign-in remains a later step.
+
+The release lock is reviewed periodically for security updates, then tested on both architectures before it changes. See [toolchain provenance](docs/TOOLCHAIN.md).
