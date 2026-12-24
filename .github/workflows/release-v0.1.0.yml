@@ -81,3 +81,36 @@ jobs:
           NOTES
           gh release create "$RELEASE_TAG" release-assets/jarforge-linux-aarch64 release-assets/jarforge-linux-x86_64 release-assets/SHA256SUMS --repo "$REPO" --target "$RELEASE_SHA" --title "Jarforge v0.1.0 — Developer Preview" --notes-file release-notes.md --prerelease
           gh release view "$RELEASE_TAG" --repo "$REPO" --json url,isPrerelease,tagName,assets
+  cleanup:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Delete only unchanged branches from merged pull requests
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          default_branch=$(gh api "repos/$REPO" --jq .default_branch)
+          test "$default_branch" = master
+          gh api --paginate "repos/$REPO/pulls?state=closed&base=master&per_page=100" | jq -s 'add' > merged.json
+          gh api --paginate "repos/$REPO/pulls?state=open&per_page=100" | jq -s 'add' > open.json
+          gh api --paginate "repos/$REPO/branches?per_page=100" | jq -s 'add' > branches.json
+          jq -r --arg repo "$REPO" --arg default "$default_branch" --slurpfile prs merged.json --slurpfile open open.json '
+            .[] | select(.name != $default and .protected == false) as $branch
+            | select(any($prs[0][]; .merged_at != null and .base.ref == $default and .head.repo.full_name == $repo and .head.ref == $branch.name and .head.sha == $branch.commit.sha))
+            | select(all($open[0][]; .head.repo.full_name != $repo or .head.ref != $branch.name))
+            | [$branch.name, $branch.commit.sha] | @tsv
+          ' branches.json > candidates.tsv
+          while IFS=$'\t' read -r branch sha; do
+            [ -n "$branch" ] || continue
+            git check-ref-format "refs/heads/$branch"
+            # The lease refuses deletion if any new work appeared after the API read.
+            git push --force-with-lease="refs/heads/$branch:$sha" origin ":refs/heads/$branch"
+            printf 'Deleted verified merged branch: %s\n' "$branch"
+          done < candidates.tsv
