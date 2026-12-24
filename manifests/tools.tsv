@@ -1,0 +1,17 @@
+# id	command	version_arg	profile	purpose
+git	git	--version	core	Source control
+github	gh	--version	core	GitHub repositories and pull requests
+supabase	supabase	--version	core	Hosted backend and database
+vercel	vercel	--version	core	Preview and deployment
+node	node	--version	core	JavaScript runtime
+npm	npm	--version	core	JavaScript package manager
+python	python3	--version	core	Python runtime
+curl	curl	--version	core	HTTP downloads
+jq	jq	--version	core	JSON utilities
+tar	tar	--version	core	Archive extraction
+unzip	unzip	-v	core	ZIP extraction
+rustc	rustc	--version	optional	Rust compiler
+cargo	cargo	--version	optional	Rust package manager
+pnpm	pnpm	--version	optional	JavaScript workspace package manager
+podman	podman	--version	optional	Rootless containers
+docker	docker	--version	optional	Container runtime
