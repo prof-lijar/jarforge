@@ -1,0 +1,27 @@
+name: Rust CI
+on:
+  push:
+    branches: [master]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust toolchain
+        run: rustup toolchain install 1.85.1 --profile minimal
+      - name: Build and test
+        run: cargo +1.85.1 test --locked --offline
+      - name: Bootstrap smoke test
+        run: |
+          rustup default 1.85.1
+          bash -n install.sh
+          ./install.sh --plan
+          ./install.sh --install --bin-dir "$RUNNER_TEMP/jarforge-bin"
+          ./install.sh --install --bin-dir "$RUNNER_TEMP/jarforge-bin"
+          "$RUNNER_TEMP/jarforge-bin/jarforge" doctor --json
