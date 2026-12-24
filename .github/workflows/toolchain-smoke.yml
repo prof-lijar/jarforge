@@ -35,3 +35,4 @@ jobs:
           vercel --version
           node --version
           npm --version
+          jq --version

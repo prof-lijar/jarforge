@@ -5,7 +5,7 @@ set -euo pipefail
 umask 077
 mode=plan
 root="${XDG_DATA_HOME:-${HOME:?HOME required}/.local/share}/jarforge/toolchain"
-usage() { printf '%s\n' 'Jarforge managed toolchain' 'Usage: scripts/provision-tools.sh [--plan | --apply] [--root ABSOLUTE_DIR]' 'Installs verified gh, Supabase, native Vercel and Node/npm in an isolated prefix. No system packages or logins.'; }
+usage() { printf '%s\n' 'Jarforge managed toolchain' 'Usage: scripts/provision-tools.sh [--plan | --apply] [--root ABSOLUTE_DIR]' 'Installs verified gh, Supabase, native Vercel, Node/npm and jq in an isolated prefix. No system packages or logins.'; }
 while (($#)); do
   case "$1" in
     --plan) mode=plan ;;
@@ -26,7 +26,7 @@ repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
 lock="$repo/manifests/releases.tsv"
 printf 'Managed toolchain: %s (%s, %s mode)\n' "$root" "$arch" "$mode"
 awk -F '\t' -v arch="$arch" '$2 == arch {printf "  %-12s v%s (%s)\n",$1,$3,$4}' "$lock"
-printf 'System prerequisite commands (not installed automatically): git python3 curl ca-certificates jq tar unzip xz sha256sum sha512sum\n'
+printf 'System prerequisite commands (not installed automatically): git python3 curl ca-certificates tar unzip xz sha256sum sha512sum\n'
 if [[ "$mode" == plan ]]; then exit 0; fi
 [[ "$(id -u)" != 0 ]] || { echo 'Run as a normal user.' >&2; exit 1; }
 for cmd in curl tar xz sha256sum sha512sum awk install mktemp flock; do
@@ -71,9 +71,9 @@ else
   count=0
   while IFS=$'\t' read -r tool rowarch ver algorithm digest url member; do
     [[ "$rowarch" == "$arch" ]] || continue
-    [[ "$tool" =~ ^(gh|supabase|vercel|node)$ && "$ver" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'Invalid release entry.' >&2; exit 1; }
+    [[ "$tool" =~ ^(gh|supabase|vercel|node|jq)$ && "$ver" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'Invalid release entry.' >&2; exit 1; }
     case "$tool:$url" in
-      gh:https://github.com/cli/cli/releases/download/*|supabase:https://github.com/supabase/cli/releases/download/*|vercel:https://registry.npmjs.org/@vercel/vc-native-linux-*|node:https://nodejs.org/dist/*) ;;
+      gh:https://github.com/cli/cli/releases/download/*|supabase:https://github.com/supabase/cli/releases/download/*|vercel:https://registry.npmjs.org/@vercel/vc-native-linux-*|node:https://nodejs.org/dist/*|jq:https://github.com/jqlang/jq/releases/download/*) ;;
       *) echo 'Unexpected release origin.' >&2; exit 1 ;;
     esac
     case "$algorithm" in
@@ -94,15 +94,18 @@ else
         [[ -e "$stage/node/bin/$exe" ]] || { echo "Node package lacks $exe" >&2; exit 1; }
         ln -s "../node/bin/$exe" "$stage/bin/$exe"
       done
+    elif [[ "$tool" == jq ]]; then
+      [[ "$member" == "-" ]] || { echo "Unexpected jq manifest entry." >&2; exit 1; }
+      install -m 0755 -- "$archive" "$stage/bin/jq"
     else
       tar -xOzf "$archive" "$member" > "$stage/bin/$tool"
       chmod 0755 "$stage/bin/$tool"
     fi
     count=$((count+1))
   done < "$lock"
-  [[ "$count" == 4 ]] || { echo 'Expected exactly four locked releases.' >&2; exit 1; }
+  [[ "$count" == 5 ]] || { echo 'Expected exactly five locked releases.' >&2; exit 1; }
   # No provider credentials in these version-only commands, no network login.
-  for exe in gh supabase vercel node npm; do
+  for exe in gh supabase vercel node npm jq; do
     printf 'Checking %s: ' "$exe"
     version_output=$(env -i PATH="$stage/bin:/usr/bin:/bin" HOME="$stage/downloads" NO_COLOR=1 CI=1 timeout 15 "$stage/bin/$exe" --version 2>&1)
     if [[ "$exe" != npm ]]; then
@@ -112,7 +115,7 @@ else
     printf '%s\n' "$version_output"
   done
   # Record actual managed executables (and npm/npx symlink target content).
-  (cd "$stage"; sha256sum bin/gh bin/supabase bin/vercel bin/node bin/npm bin/npx > .binary-checksums)
+  (cd "$stage"; sha256sum bin/gh bin/supabase bin/vercel bin/node bin/npm bin/npx bin/jq > .binary-checksums)
   rm -rf -- "$stage/downloads"
   printf '%s\n' "$fingerprint" > "$stage/.complete"
   mv -T -- "$stage" "$target"
