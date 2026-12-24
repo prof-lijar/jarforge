@@ -104,7 +104,7 @@ fn secure_dir(path: &Path) -> io::Result<()> {
         Err(e) => Err(e),
     }
 }
-fn profile(p: Provider, create: bool) -> io::Result<PathBuf> {
+pub(crate) fn profile(p: Provider, create: bool) -> io::Result<PathBuf> {
     let root = root()?;
     let parent = root.parent().expect("connections parent");
     if create {
@@ -138,7 +138,7 @@ fn profile(p: Provider, create: bool) -> io::Result<PathBuf> {
     Ok(path)
 }
 
-fn command(p: Provider, path: &Path, args: &[&str]) -> Command {
+pub(crate) fn command(p: Provider, path: &Path, args: &[&str]) -> Command {
     let mut cmd = Command::new(p.command());
     cmd.env_clear()
         .env("PATH", crate::paths::tool_path())
@@ -168,6 +168,32 @@ fn command(p: Provider, path: &Path, args: &[&str]) -> Command {
     cmd
 }
 
+// Linux releases are single-user. A kernel-held exclusive file lock prevents
+// parallel native auth and verification in the same private provider profile;
+// unlike a sentinel file, it releases automatically on process exit.
+pub(crate) fn profile_lock(path: &Path) -> io::Result<fs::File> {
+    let lock = path.join(".operation-lock");
+    match fs::symlink_metadata(&lock) {
+        Ok(m) if m.is_file() && m.permissions().mode() & 0o077 == 0 => (),
+        Ok(_) => {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "Unsafe profile lock",
+            ))
+        }
+        Err(e) if e.kind() == io::ErrorKind::NotFound => (),
+        Err(e) => return Err(e),
+    }
+    let file = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .mode(0o600)
+        .open(&lock)?;
+    fs2::FileExt::try_lock_exclusive(&file)?;
+    Ok(file)
+}
 fn safe_identity(s: &str) -> Option<String> {
     let s = s.trim();
     if (1..=80).contains(&s.len())
@@ -267,18 +293,24 @@ pub fn connect(p: Provider) -> io::Result<bool> {
         return Ok(false);
     }
     let path = profile(p, true)?;
+    let _lock = profile_lock(&path)?;
     // No automatic killing of provider login/refresh processes.
     let result = command(p, &path, p.login_args()).status()?;
     if !result.success() {
         eprintln!("Provider login did not complete; no connection verified.");
         return Ok(false);
     }
-    verify(p)
+    verify_locked(p, &path)
 }
 
 pub fn verify(p: Provider) -> io::Result<bool> {
     let path = profile(p, false)?;
-    let mut cmd = command(p, &path, p.verify_args());
+    let _lock = profile_lock(&path)?;
+    verify_locked(p, &path)
+}
+
+pub(crate) fn verify_locked(p: Provider, path: &Path) -> io::Result<bool> {
+    let mut cmd = command(p, path, p.verify_args());
     cmd.stdin(Stdio::null()).stderr(Stdio::null());
     // Never return a provider token or project-list payload to the UI.
     let (ok, identity) = if p == Provider::Supabase {
@@ -292,7 +324,7 @@ pub fn verify(p: Provider) -> io::Result<bool> {
                 .and_then(|s| safe_identity(&s)),
         )
     };
-    if !ok {
+    if !ok || (p == Provider::Github && identity.is_none()) {
         // Preserve native credentials; invalidate only our stale verification record.
         match fs::remove_file(path.join("last_verified")) {
             Ok(()) => {}
@@ -302,7 +334,7 @@ pub fn verify(p: Provider) -> io::Result<bool> {
         eprintln!("{} read-only verification failed; retry manually.", p.id());
         return Ok(false);
     }
-    write_verified(&path, identity.as_deref())?;
+    write_verified(path, identity.as_deref())?;
     println!(
         "{} read-only access verified{}.",
         p.id(),

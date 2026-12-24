@@ -16,9 +16,11 @@ impl Drop for Process {
 }
 struct Temp(PathBuf);
 impl Temp {
-    fn new() -> Self {
-        let p =
-            std::env::temp_dir().join(format!("jarforge-dashboard-fixture-{}", std::process::id()));
+    fn new(name: &str) -> Self {
+        let p = std::env::temp_dir().join(format!(
+            "jarforge-dashboard-fixture-{}-{name}",
+            std::process::id()
+        ));
         let _ = fs::remove_dir_all(&p);
         fs::create_dir_all(&p).unwrap();
         Self(p)
@@ -45,7 +47,7 @@ fn request(addr: &str, method: &str, path: &str, host: &str, extra: &str) -> Str
 }
 #[test]
 fn local_dashboard_token_host_origin_and_refresh() {
-    let fixture = Temp::new();
+    let fixture = Temp::new("security");
     let bin = fixture.0.join("bin");
     fs::create_dir(&bin).unwrap();
     fs::write(
@@ -123,5 +125,178 @@ fn local_dashboard_token_host_origin_and_refresh() {
         &format!("{token}Origin: http://{addr}\r\nContent-Length: 0\r\n")
     )
     .starts_with("HTTP/1.1 404"));
+    for path in ["/api/login/github/start", "/api/login/github/cancel"] {
+        assert!(
+            request(addr, "POST", path, addr, "Content-Length: 0\r\n").starts_with("HTTP/1.1 401")
+        );
+        assert!(request(
+            addr,
+            "POST",
+            path,
+            addr,
+            &format!("{token}Content-Length: 0\r\n")
+        )
+        .starts_with("HTTP/1.1 403"));
+        assert!(request(
+            addr,
+            "POST",
+            path,
+            addr,
+            &format!("{token}Origin: https://attacker.invalid\r\nContent-Length: 0\r\n")
+        )
+        .starts_with("HTTP/1.1 403"));
+    }
     assert!(!fixture.0.join("config").exists());
+}
+
+#[test]
+fn browser_github_device_flow_and_private_profile_lock() {
+    let fixture = Temp::new("login");
+    let bin = fixture.0.join("bin");
+    fs::create_dir(&bin).unwrap();
+    fs::write(bin.join("gh"), r#"#!/bin/sh
+[ -z "$GH_TOKEN" ] || exit 90
+case "$1" in
+  --version) printf 'gh version 2.108.0\n';;
+  auth)
+    [ "$GH_PROMPT_DISABLED" = "1" ] || exit 91
+    [ "$*" = 'auth login --hostname github.com --web --git-protocol https --skip-ssh-key --clipboard=false' ] || exit 92
+    printf '%s\n' 'some private diagnostic secret=not-for-browser' >&2
+    printf '%s\n' '! First copy your one-time code: ABCD-1234' >&2
+    printf '%s\n' 'Open this URL to continue in your web browser: https://github.com/login/device' >&2
+    /bin/sleep 2
+    ;;
+  api)
+    [ "$*" = 'api user --jq .login' ] || exit 93
+    printf 'fixture-user\n'
+    ;;
+  *) exit 94;;
+esac
+"#).unwrap();
+    fs::set_permissions(bin.join("gh"), fs::Permissions::from_mode(0o755)).unwrap();
+    let launch = || {
+        let mut c = Command::new(env!("CARGO_BIN_EXE_jarforge"));
+        c.env("PATH", &bin)
+            .env("HOME", &fixture.0)
+            .env("XDG_CONFIG_HOME", fixture.0.join("config"))
+            .env("XDG_DATA_HOME", fixture.0.join("data"))
+            .env("GH_TOKEN", "not-for-browser");
+        c
+    };
+    let mut child = Process(
+        launch()
+            .arg("setup")
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    let mut reader = BufReader::new(child.0.stdout.take().unwrap());
+    let mut line = String::new();
+    reader.read_line(&mut line).unwrap();
+    let (addr, secret) = line
+        .trim()
+        .strip_prefix("Jarforge setup: http://")
+        .unwrap()
+        .split_once("/#")
+        .unwrap();
+    let token = format!("X-Jarforge-Session: {secret}\r\n");
+    let post = format!("{token}Origin: http://{addr}\r\nContent-Length: 0\r\n");
+    let start = request(addr, "POST", "/api/login/github/start", addr, &post);
+    assert!(start.starts_with("HTTP/1.1 200"));
+    let mut awaiting = false;
+    for _ in 0..20 {
+        let data = request(addr, "GET", "/api/login/github", addr, &token);
+        assert!(!data.contains("not-for-browser"));
+        if data.contains("awaiting-user") {
+            assert!(data.contains("ABCD-1234") && data.contains("https://github.com/login/device"));
+            awaiting = true;
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert!(awaiting);
+    assert!(
+        request(addr, "POST", "/api/login/github/start", addr, &post).starts_with("HTTP/1.1 409")
+    );
+    let concurrent = launch().args(["verify", "github"]).output().unwrap();
+    assert!(
+        !concurrent.status.success(),
+        "profile lock must reject concurrent auth"
+    );
+    let mut verified = false;
+    for _ in 0..45 {
+        let data = request(addr, "GET", "/api/login/github", addr, &token);
+        assert!(!data.contains("not-for-browser"));
+        if data.contains("\"state\":\"verified\"") {
+            assert!(!data.contains("ABCD-1234"));
+            verified = true;
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    assert!(verified);
+    let status = request(addr, "GET", "/api/status", addr, &token);
+    assert!(status.contains("fixture-user"));
+    assert!(!status.contains("ABCD-1234"));
+    assert!(fixture
+        .0
+        .join("config/jarforge/connections/github/last_verified")
+        .is_file());
+    assert!(!fixture.0.join(".config").exists());
+}
+
+#[test]
+fn browser_github_cancel_hides_code_and_does_not_verify() {
+    let fixture = Temp::new("cancel");
+    let bin = fixture.0.join("bin");
+    fs::create_dir(&bin).unwrap();
+    fs::write(
+        bin.join("gh"),
+        r#"#!/bin/sh
+case "$1" in
+--version) printf 'gh version 2.108.0\n';;
+auth) printf '%s\n' '! First copy your one-time code: ABCD-1234' >&2
+printf '%s\n' 'Open this URL to continue in your web browser: https://github.com/login/device' >&2
+# Busy loop for a controllable single fixture process; cancel terminates it.
+while :; do :; done;;
+api) exit 95;;
+esac
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(bin.join("gh"), fs::Permissions::from_mode(0o755)).unwrap();
+    let mut child = Process(
+        Command::new(env!("CARGO_BIN_EXE_jarforge"))
+            .arg("setup")
+            .env("PATH", &bin)
+            .env("HOME", &fixture.0)
+            .env("XDG_CONFIG_HOME", fixture.0.join("config"))
+            .env("XDG_DATA_HOME", fixture.0.join("data"))
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    let mut reader = BufReader::new(child.0.stdout.take().unwrap());
+    let mut line = String::new();
+    reader.read_line(&mut line).unwrap();
+    let (addr, secret) = line
+        .trim()
+        .strip_prefix("Jarforge setup: http://")
+        .unwrap()
+        .split_once("/#")
+        .unwrap();
+    let token = format!("X-Jarforge-Session: {secret}\r\n");
+    let post = format!("{token}Origin: http://{addr}\r\nContent-Length: 0\r\n");
+    assert!(
+        request(addr, "POST", "/api/login/github/start", addr, &post).starts_with("HTTP/1.1 200")
+    );
+    let stopped = request(addr, "POST", "/api/login/github/cancel", addr, &post);
+    assert!(stopped.contains("\"state\":\"cancelled\""));
+    assert!(!stopped.contains("ABCD-1234"));
+    assert!(!fixture
+        .0
+        .join("config/jarforge/connections/github/last_verified")
+        .exists());
 }

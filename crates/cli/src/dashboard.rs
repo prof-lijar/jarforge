@@ -1,4 +1,4 @@
-use crate::{connections, doctor, workspace};
+use crate::{browser_login::BrowserLogin, connections, doctor, workspace};
 use std::{
     fs::File,
     io::{self, Read},
@@ -73,7 +73,9 @@ pub fn run(port: u16, idle_seconds: u64) -> Result<(), Box<dyn std::error::Error
         .unwrap_or(started);
     let idle = Duration::from_secs(idle_seconds);
     let mut inventory = doctor::snapshot_json();
+    let mut login = BrowserLogin::default();
     loop {
+        login.tick();
         if activity.elapsed() >= idle || started.elapsed() >= Duration::from_secs(3600) {
             println!("Setup session expired.");
             break;
@@ -106,6 +108,49 @@ pub fn run(port: u16, idle_seconds: u64) -> Result<(), Box<dyn std::error::Error
                 "application/javascript; charset=utf-8",
                 JS.into(),
             ),
+            (&Method::Get, "/api/login/github")
+            | (&Method::Post, "/api/login/github/start")
+            | (&Method::Post, "/api/login/github/cancel") => {
+                if !only_header(&request, "X-Jarforge-Session")
+                    .is_some_and(|t| equal_token(t, &secret))
+                {
+                    error(request, 401);
+                    continue;
+                }
+                if request.method() == &Method::Post
+                    && (only_header(&request, "Origin") != Some(origin.as_str())
+                        || request.body_length().unwrap_or(1) != 0)
+                {
+                    error(request, 403);
+                    continue;
+                }
+                activity = Instant::now();
+                let result = match request.url() {
+                    "/api/login/github/start" => login.start(),
+                    "/api/login/github/cancel" => {
+                        if login.cancel() {
+                            Ok(())
+                        } else {
+                            Err("not-cancellable")
+                        }
+                    }
+                    _ => Ok(()),
+                };
+                match result {
+                    Ok(()) => send(
+                        request,
+                        200,
+                        "application/json; charset=utf-8",
+                        login.snapshot(),
+                    ),
+                    Err(reason) => send(
+                        request,
+                        409,
+                        "application/json; charset=utf-8",
+                        format!("{{\"error\":{}}}", doctor::json_string(reason)),
+                    ),
+                }
+            }
             (&Method::Get, "/api/status") | (&Method::Post, "/api/refresh") => {
                 if !only_header(&request, "X-Jarforge-Session")
                     .is_some_and(|t| equal_token(t, &secret))
@@ -128,7 +173,7 @@ pub fn run(port: u16, idle_seconds: u64) -> Result<(), Box<dyn std::error::Error
                     last_refresh = Instant::now();
                 }
                 activity = Instant::now();
-                send(request,200,"application/json; charset=utf-8",format!("{{\"inventory\":{},\"connections\":{},\"connection_mode\":\"interactive-terminal\",\"workspaces\":{}}}",inventory,connections::status_json(),workspace::snapshot_json()));
+                send(request,200,"application/json; charset=utf-8",format!("{{\"inventory\":{},\"connections\":{},\"connection_mode\":\"github-browser-preview\",\"workspaces\":{},\"github_login\":{}}}",inventory,connections::status_json(),workspace::snapshot_json(),login.snapshot()));
             }
             _ => error(request, 404),
         }
