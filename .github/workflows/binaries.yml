@@ -1,0 +1,35 @@
+name: Prebuilt binaries
+on:
+  push:
+    branches: [master]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+            arch: x86_64
+          - os: ubuntu-24.04-arm
+            arch: aarch64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build release binary
+        run: |
+          rustup toolchain install 1.85.1 --profile minimal
+          cargo +1.85.1 fetch --locked
+          cargo +1.85.1 build --release --locked --offline
+          mkdir dist
+          cp target/release/jarforge "dist/jarforge-linux-${{ matrix.arch }}"
+          (cd dist && sha256sum "jarforge-linux-${{ matrix.arch }}" > SHA256SUMS)
+      - name: Verify installation without compiling
+        run: bash tests/prebuilt-smoke.sh "dist/jarforge-linux-${{ matrix.arch }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jarforge-linux-${{ matrix.arch }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30

@@ -60,6 +60,7 @@ fn local_dashboard_token_host_origin_and_refresh() {
             .env("PATH", &bin)
             .env("HOME", &fixture.0)
             .env("XDG_CONFIG_HOME", fixture.0.join("config"))
+            .env("XDG_DATA_HOME", fixture.0.join("data"))
             .env("GH_TOKEN", "test-secret-not-for-browser")
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
