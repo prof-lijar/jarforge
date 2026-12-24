@@ -87,3 +87,7 @@ jarforge workspace list
 ```
 
 Use the actual Git root and an uncredentialed `https://github.com/owner/repo` or `git@github.com:owner/repo` origin. Symlink paths, nested paths, duplicate names, and origins containing secrets are rejected. Refresh the local dashboard to see the registry and whether each recorded path is still available. Path availability is not a verification of current Git origin or any cloud authorization. Supabase/Vercel project mapping and agent task permissions come later.
+
+### Review the dashboard
+
+Successful **Dashboard browser smoke** runs attach desktop and mobile screenshots using a disposable example project and mock tool versions. The screenshots show the actual rendered UI but no real provider account or user data. This browser test exercises workspace display, refresh, and missing-session behavior without calling any provider.

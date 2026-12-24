@@ -1,0 +1,33 @@
+name: Dashboard browser smoke
+on:
+  push:
+    branches: [master]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Rust manager
+        run: |
+          rustup toolchain install 1.85.1 --profile minimal
+          cargo +1.85.1 fetch --locked
+          cargo +1.85.1 build --release --locked --offline
+      - name: Install pinned browser test dependency
+        working-directory: tests/browser
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Exercise dashboard in installed Chrome
+        working-directory: tests/browser
+        run: |
+          export CHROME_BIN=$(command -v google-chrome || command -v chromium)
+          test -n "$CHROME_BIN"
+          npm test
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: jarforge-dashboard-preview
+          path: tests/browser/screenshots/
+          if-no-files-found: error
+          retention-days: 30

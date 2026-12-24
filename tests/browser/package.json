@@ -1,0 +1,8 @@
+{
+  "name": "jarforge-dashboard-browser-smoke",
+  "version": "0.1.0",
+  "private": true,
+  "type": "commonjs",
+  "scripts": {"test": "node dashboard.cjs"},
+  "devDependencies": {"playwright": "1.62.1"}
+}
