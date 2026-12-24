@@ -1,4 +1,6 @@
-use crate::{browser_login::BrowserLogin, connections, doctor, workspace};
+use crate::{
+    browser_login::BrowserLogin, connections, doctor, verification::Verifications, workspace,
+};
 use std::{
     fs::File,
     io::{self, Read},
@@ -74,8 +76,10 @@ pub fn run(port: u16, idle_seconds: u64) -> Result<(), Box<dyn std::error::Error
     let idle = Duration::from_secs(idle_seconds);
     let mut inventory = doctor::snapshot_json();
     let mut login = BrowserLogin::default();
+    let mut checks = Verifications::default();
     loop {
         login.tick();
+        checks.tick();
         if activity.elapsed() >= idle || started.elapsed() >= Duration::from_secs(3600) {
             println!("Setup session expired.");
             break;
@@ -151,6 +155,51 @@ pub fn run(port: u16, idle_seconds: u64) -> Result<(), Box<dyn std::error::Error
                     ),
                 }
             }
+            (method, url)
+                if matches!(method, &Method::Get | &Method::Post)
+                    && url.starts_with("/api/verify/") =>
+            {
+                let Some(provider) = url
+                    .strip_prefix("/api/verify/")
+                    .and_then(connections::Provider::parse)
+                else {
+                    error(request, 404);
+                    continue;
+                };
+                if !only_header(&request, "X-Jarforge-Session")
+                    .is_some_and(|t| equal_token(t, &secret))
+                {
+                    error(request, 401);
+                    continue;
+                }
+                if request.method() == &Method::Post
+                    && (only_header(&request, "Origin") != Some(origin.as_str())
+                        || request.body_length().unwrap_or(1) != 0)
+                {
+                    error(request, 403);
+                    continue;
+                }
+                activity = Instant::now();
+                let result = if request.method() == &Method::Post {
+                    checks.start(provider)
+                } else {
+                    Ok(())
+                };
+                match result {
+                    Ok(()) => send(
+                        request,
+                        200,
+                        "application/json; charset=utf-8",
+                        checks.snapshot(provider).into(),
+                    ),
+                    Err(reason) => send(
+                        request,
+                        409,
+                        "application/json; charset=utf-8",
+                        format!("{{\"error\":{}}}", doctor::json_string(reason)),
+                    ),
+                }
+            }
             (&Method::Get, "/api/status") | (&Method::Post, "/api/refresh") => {
                 if !only_header(&request, "X-Jarforge-Session")
                     .is_some_and(|t| equal_token(t, &secret))
@@ -173,7 +222,7 @@ pub fn run(port: u16, idle_seconds: u64) -> Result<(), Box<dyn std::error::Error
                     last_refresh = Instant::now();
                 }
                 activity = Instant::now();
-                send(request,200,"application/json; charset=utf-8",format!("{{\"inventory\":{},\"connections\":{},\"connection_mode\":\"github-browser-preview\",\"workspaces\":{},\"github_login\":{}}}",inventory,connections::status_json(),workspace::snapshot_json(),login.snapshot()));
+                send(request,200,"application/json; charset=utf-8",format!("{{\"inventory\":{},\"connections\":{},\"connection_mode\":\"github-browser-preview\",\"workspaces\":{},\"github_login\":{},\"checks\":{}}}",inventory,connections::status_json(),workspace::snapshot_json(),login.snapshot(),checks.all()));
             }
             _ => error(request, 404),
         }

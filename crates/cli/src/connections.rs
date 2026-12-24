@@ -8,7 +8,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Provider {
     Github,
     Supabase,
@@ -245,10 +245,10 @@ fn last_verified(p: Provider) -> Option<(String, Option<String>)> {
 pub fn status_json() -> String {
     let rows:Vec<_>=Provider::ALL.iter().map(|p| {
         let v=last_verified(*p);
-        format!("{{\"id\":{},\"state\":{},\"last_verified_unix\":{},\"identity\":{},\"signup\":{}}}",
+        format!("{{\"id\":{},\"state\":{},\"last_verified_unix\":{},\"identity\":{},\"signup\":{},\"profile_present\":{}}}",
             json_string(p.id()), json_string(if v.is_some(){"previously-verified"}else{"not-verified"}),
             v.as_ref().map(|v|v.0.as_str()).unwrap_or("null"),
-            v.as_ref().and_then(|v|v.1.as_deref()).map(json_string).unwrap_or_else(||"null".into()),json_string(p.signup()))
+            v.as_ref().and_then(|v|v.1.as_deref()).map(json_string).unwrap_or_else(||"null".into()),json_string(p.signup()), profile(*p,false).is_ok())
     }).collect();
     format!("[{}]", rows.join(","))
 }

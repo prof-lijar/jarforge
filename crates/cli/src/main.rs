@@ -3,6 +3,7 @@ mod connections;
 mod dashboard;
 mod doctor;
 mod paths;
+mod verification;
 mod workspace;
 use doctor::{run_doctor, tool_plan};
 use std::{env, process::ExitCode};
