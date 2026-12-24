@@ -64,7 +64,7 @@ fn plan_is_read_only_and_invalid_command_fails() {
     assert!(out.status.success());
     assert!(String::from_utf8(out.stdout)
         .unwrap()
-        .contains("\"installation_supported\":false"));
+        .contains("\"installs_tools\":false"));
     assert_eq!(fs::read_dir(&f.0).unwrap().count(), 0);
     assert_eq!(run(&["doctor", "--wrong"], &f.0).status.code(), Some(64));
 }

@@ -1,0 +1,37 @@
+name: Managed toolchain smoke
+on:
+  pull_request:
+    paths:
+      - 'manifests/releases.tsv'
+      - 'scripts/provision-tools.sh'
+      - 'tests/provision-failure.sh'
+      - '.github/workflows/toolchain-smoke.yml'
+  push:
+    branches: [master]
+    paths:
+      - 'manifests/releases.tsv'
+      - 'scripts/provision-tools.sh'
+      - '.github/workflows/toolchain-smoke.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  provision:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Failure and dry-run behavior
+        run: bash tests/provision-failure.sh
+      - name: Real pinned artifact download and repeat run
+        run: |
+          scripts/provision-tools.sh --apply --root "$RUNNER_TEMP/jarforge-managed"
+          scripts/provision-tools.sh --apply --root "$RUNNER_TEMP/jarforge-managed"
+          export PATH="$RUNNER_TEMP/jarforge-managed/current/bin:$PATH"
+          gh --version
+          supabase --version
+          vercel --version
+          node --version
+          npm --version

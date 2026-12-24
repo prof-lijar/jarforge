@@ -293,14 +293,14 @@ pub fn tool_plan(json: bool) {
                 )
             })
             .collect();
-        println!("{{\"os\":{},\"arch\":{},\"platform_supported\":{},\"tools\":[{}],\"installation_supported\":false}}",
+        println!("{{\"os\":{},\"arch\":{},\"platform_supported\":{},\"tools\":[{}],\"installs_tools\":false,\"managed_bundle_available\":true}}",
             json_string(env::consts::OS), json_string(env::consts::ARCH), supported(), rows.join(","));
     } else {
-        println!("Jarforge tool plan (read-only; third-party installation not implemented)");
+        println!("Jarforge tool plan (read-only; does not install tools)");
         for t in &tools {
             println!("{:<12} {:<8} {}", t.command, t.profile, t.purpose);
         }
-        println!("Tool version pinning and provider authentication are upcoming milestones.");
+        println!("Run scripts/provision-tools.sh --plan for the optional pinned managed bundle. Provider authentication is not checked.");
     }
 }
 

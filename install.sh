@@ -1,17 +1,19 @@
 #!/usr/bin/env bash
-# Development bootstrap. A signed binary release plus verified third-party tool
-# installation is a later milestone. Does not use sudo or edit shell profiles.
+# Development source bootstrap and optional pinned tool provisioning.
+# Signed Jarforge release binaries are a later milestone. No sudo or shell edits.
 set -euo pipefail
 
 mode=plan
 replace=false
+tools=false
 bin_dir="${HOME:?HOME must be set}/.local/bin"
-usage() { printf '%s\n' 'Jarforge source bootstrap' 'Usage: ./install.sh [--plan | --install] [--bin-dir ABSOLUTE_PATH] [--replace]' 'Default is read-only --plan. --install builds and installs Jarforge only; tool setup is not implemented.'; }
+usage() { printf '%s\n' 'Jarforge source bootstrap' 'Usage: ./install.sh [--plan | --install] [--bin-dir ABSOLUTE_PATH] [--replace] [--tools]' 'Default is read-only --plan. --install builds Jarforge; --tools also provisions the checksum-pinned managed provider tools.'; }
 while (($#)); do
   case "$1" in
     --plan) mode=plan ;;
     --install) mode=install ;;
     --replace) replace=true ;;
+    --tools) tools=true ;;
     --bin-dir) shift; (($#)) || { usage >&2; exit 64; }; bin_dir="$1" ;;
     -h|--help) usage; exit 0 ;;
     *) usage >&2; exit 64 ;;
@@ -25,9 +27,10 @@ case "$(uname -s):$(uname -m)" in
   *) echo 'Unsupported platform: Linux ARM64 and x86_64 only.' >&2; exit 1 ;;
 esac
 printf 'Platform: %s %s\nMode: %s\nInstall destination: %s/jarforge\n' "$(uname -s)" "$(uname -m)" "$mode" "$bin_dir"
-printf 'Source build requires Cargo and Rust 1.85+; no third-party tools, credentials, or system packages will be changed.\n'
+printf 'Source build requires Cargo and Rust 1.85+; no credentials or system packages will be changed.\n'
 if [[ "$mode" == plan ]]; then
   cat "$root/manifests/tools.tsv"
+  if [[ "$tools" == true ]]; then "$root/scripts/provision-tools.sh" --plan; fi
   exit 0
 fi
 if [[ "$(id -u)" == 0 ]]; then echo 'Run as your normal user, not root.' >&2; exit 1; fi
@@ -42,7 +45,7 @@ target="$bin_dir/jarforge"
 if [[ -e "$target" ]]; then
   [[ -f "$target" ]] || { echo 'Destination is not a regular file.' >&2; exit 1; }
   if cmp -s -- "$source_binary" "$target"; then
-    printf 'Jarforge already installed: %s\n' "$target"; "$target" --version; exit 0
+    printf 'Jarforge already installed: %s\n' "$target"; "$target" --version; if [[ "$tools" == true ]]; then "$root/scripts/provision-tools.sh" --apply; fi; exit 0
   fi
   if [[ "$replace" != true ]]; then echo 'Existing different Jarforge binary; use --replace after review.' >&2; exit 1; fi
 fi
@@ -52,3 +55,5 @@ install -m 0755 -- "$source_binary" "$staged"
 "$staged" --version
 mv -T -- "$staged" "$target"
 printf 'Installed: %s\nRun: %s doctor\n' "$target" "$target"
+
+if [[ "$tools" == true ]]; then "$root/scripts/provision-tools.sh" --apply; fi
