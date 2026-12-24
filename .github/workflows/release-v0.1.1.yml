@@ -1,0 +1,85 @@
+name: Publish v0.1.1 prerelease
+on:
+  push:
+    branches: [master]
+    paths: ['.github/workflows/release-v0.1.1.yml']
+permissions:
+  contents: read
+jobs:
+  tested-binaries:
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+            arch: x86_64
+          - os: ubuntu-24.04-arm
+            arch: aarch64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test and build exact release commit
+        run: |
+          rustup toolchain install 1.85.1 --profile minimal
+          cargo +1.85.1 fetch --locked
+          cargo +1.85.1 test --locked --offline
+          cargo +1.85.1 build --release --locked --offline
+          test "$(target/release/jarforge --version)" = "jarforge 0.1.1"
+          bash tests/prebuilt-smoke.sh target/release/jarforge
+          mkdir -p dist
+          cp target/release/jarforge "dist/jarforge-linux-${{ matrix.arch }}"
+          (cd dist && sha256sum "jarforge-linux-${{ matrix.arch }}" > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.arch }}
+          path: dist/
+          if-no-files-found: error
+  publish:
+    needs: tested-binaries
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-x86_64
+          path: assets/x64
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-aarch64
+          path: assets/arm
+      - name: Publish checksum-verified patch prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RELEASE_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          (cd assets/x64 && sha256sum --check SHA256SUMS)
+          (cd assets/arm && sha256sum --check SHA256SUMS)
+          file assets/x64/jarforge-linux-x86_64 | grep -qi x86-64
+          file assets/arm/jarforge-linux-aarch64 | grep -qi 'ARM aarch64'
+          mkdir dist
+          cp assets/x64/jarforge-linux-x86_64 assets/arm/jarforge-linux-aarch64 dist/
+          (cd dist && sha256sum jarforge-linux-aarch64 jarforge-linux-x86_64 > SHA256SUMS)
+          gh release create v0.1.1 dist/jarforge-linux-aarch64 dist/jarforge-linux-x86_64 dist/SHA256SUMS --repo "$REPO" --target "$RELEASE_SHA" --title "Jarforge v0.1.1 — Uninstall" --notes "Adds a dry-run uninstall plan and explicit --yes confirmation. Removes the installed manager, recognized managed tools, Jarforge-only connection profiles and workspace registrations while preserving projects and existing system tools. Live account authorization remains unverified; this is a developer preview." --prerelease
+          gh release view v0.1.1 --repo "$REPO" --json tagName,isPrerelease,url,assets
+  cleanup:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Remove only the unchanged merged uninstall feature branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          branch=feat/full-uninstall
+          merged_sha=$(gh api --paginate "repos/$REPO/pulls?state=closed&base=master&head=prof-lijar:$branch" --jq '.[] | select(.merged_at != null and .head.repo.full_name == "prof-lijar/jarforge") | .head.sha' | head -n1)
+          [ -n "$merged_sha" ] || exit 0
+          current_sha=$(git ls-remote --heads origin "refs/heads/$branch" | cut -f1)
+          [ "$current_sha" = "$merged_sha" ] || exit 0
+          git push --force-with-lease="refs/heads/$branch:$merged_sha" origin ":refs/heads/$branch"

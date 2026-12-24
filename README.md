@@ -13,7 +13,7 @@ Jarforge is separate from SuperJar and SuperJar Connector. Connector provides au
 ## Status
 Early development. Source bootstrap and read-only CLI inventory are implemented. The local setup dashboard, fresh-profile GitHub browser sign-in preview and official interactive terminal sign-in adapters are implemented; live account verification remains pending. Autonomous agents are not implemented yet. The initial target is Linux ARM64, followed by x86_64. No credentials or private user information belong in this public repository.
 
-## First development version (0.1.0)
+## Development preview (0.1.1)
 
 Requires Linux ARM64 or x86_64 and a working Rust 1.85+ toolchain to build from source. The bootstrap installs Jarforge into your user-local bin directory. With `--tools`, it also installs a checksum-pinned managed bundle of GitHub CLI, Supabase CLI, native Vercel CLI, Node/npm and jq into an isolated user-owned prefix. It does not log into providers, modify system packages or start a web server automatically.
 
@@ -30,6 +30,30 @@ cd jarforge
 `doctor --strict` exits with status 2 when a core tool is missing or the platform is unsupported. The inventory checks executable availability, not supported-version or provider authentication. Optional tools are not required. The source bootstrap refuses an existing different binary unless `--replace` is given, and supports a separate absolute `--bin-dir` for testing. No shell profile is modified.
 
 Development checks: `cargo fetch --locked && cargo test --locked --offline`, `bash -n install.sh`. See the PRD for next milestones: verified installer artifacts and third-party provisioning, dashboard/native provider sign-in, workspace policy, and engineering agents.
+
+### Complete uninstall (v0.1.1+)
+
+Stop all Jarforge dashboard, setup, connection and installation sessions first.
+Run the installed manager (use its exact path if it is not on PATH):
+
+```sh
+~/.local/bin/jarforge uninstall          # read-only removal plan
+~/.local/bin/jarforge uninstall --yes    # confirm and remove Jarforge
+```
+
+This removes the running user-local Jarforge executable, its recognized managed
+toolchain at `$XDG_DATA_HOME/jarforge/toolchain` (default
+`~/.local/share/jarforge/toolchain`), and Jarforge-only connection profiles and
+workspace registration under `$XDG_CONFIG_HOME/jarforge` (default
+`~/.config/jarforge`). It preserves actual project directories, other tools,
+system packages, general provider configuration and unknown files. Local
+Jarforge login profiles are removed; revoke any outstanding cloud authorization
+using the provider's account settings. A custom toolchain installed separately
+with `provision-tools.sh --root` needs separate review; the manager cannot infer
+that location. If an ownership check or active lock fails, nothing is removed.
+
+Version 0.1.0 did not include this command. Upgrade the manager to 0.1.1 with the
+verified installer and `--replace` before running it.
 
 ### Managed provider tools (optional)
 
