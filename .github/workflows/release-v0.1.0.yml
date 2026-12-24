@@ -1,0 +1,83 @@
+name: Publish v0.1.0 prerelease
+on:
+  pull_request:
+    paths: ['.github/workflows/release-v0.1.0.yml']
+  push:
+    branches: [master]
+    paths: ['.github/workflows/release-v0.1.0.yml']
+permissions:
+  contents: read
+  actions: read
+env:
+  RELEASE_SHA: 7cb762d607188d35d9c259772c7e1d4ac8cb0758
+  BINARY_RUN: '51614087670'
+  RELEASE_TAG: v0.1.0
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify tested source and release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$REPO/actions/runs/$BINARY_RUN" --jq .head_sha)" = "$RELEASE_SHA"
+          test "$(gh api "repos/$REPO/actions/runs/$BINARY_RUN" --jq .conclusion)" = success
+          mkdir -p assets/arm assets/x64
+          gh run download "$BINARY_RUN" --repo "$REPO" --name jarforge-linux-aarch64 --dir assets/arm
+          gh run download "$BINARY_RUN" --repo "$REPO" --name jarforge-linux-x86_64 --dir assets/x64
+          (cd assets/arm && sha256sum --check SHA256SUMS)
+          (cd assets/x64 && sha256sum --check SHA256SUMS)
+          file assets/arm/jarforge-linux-aarch64 assets/x64/jarforge-linux-x86_64
+          file assets/arm/jarforge-linux-aarch64 | grep -qi 'ARM aarch64'
+          file assets/x64/jarforge-linux-x86_64 | grep -qi 'x86-64'
+          chmod +x assets/x64/jarforge-linux-x86_64
+          test "$(assets/x64/jarforge-linux-x86_64 --version)" = "jarforge 0.1.0"
+          mkdir -p release-assets
+          cp assets/arm/jarforge-linux-aarch64 assets/x64/jarforge-linux-x86_64 release-assets/
+          (cd release-assets && sha256sum jarforge-linux-aarch64 jarforge-linux-x86_64 > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-v0.1.0-release-assets
+          path: release-assets/
+          if-no-files-found: error
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-v0.1.0-release-assets
+          path: release-assets/
+      - name: Publish exact tested commit as prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          (cd release-assets && sha256sum --check SHA256SUMS)
+          cat > release-notes.md <<'NOTES'
+          ## Jarforge v0.1.0 developer preview
+
+          First public development version. Jarforge is a lightweight local-first Linux developer workspace for SuperJar devices and other ARM64/x86-64 Linux systems.
+
+          - User-local Rust manager and checksum-pinned GitHub CLI, Supabase CLI, Vercel CLI, Node/npm and jq.
+          - Eleven baseline tool checks; private loopback dashboard and read-only Git workspace registration.
+          - GitHub browser-started sign-in preview; native terminal sign-in for Supabase/Vercel and dashboard rechecks for existing profiles.
+          - Dependency-free local full-stack example with a tested HTTP API.
+
+          **Verified:** 16 Rust tests, desktop/mobile browser fixtures, prebuilt installer and managed-toolchain CI on native ARM64 and x86-64. The earlier baseline installation passed on a physical SuperJar01.
+
+          ### Install
+          Download the binary matching your architecture and SHA256SUMS. Verify the checksum, then use the source bootstrap at this tagged commit with `--binary <file> --sha256 <trusted digest> --tools`. See README.md for commands and authorized SSH forwarding.
+
+          ### Preview limitations
+          Live provider account authorization has not been verified. Supabase and Vercel require terminal sign-in. No autonomous engineering agents or production deployments are included. The dashboard binds only to loopback. These are checksum-verified CI binaries, not independently signed stable release binaries.
+          NOTES
+          gh release create "$RELEASE_TAG" release-assets/jarforge-linux-aarch64 release-assets/jarforge-linux-x86_64 release-assets/SHA256SUMS --repo "$REPO" --target "$RELEASE_SHA" --title "Jarforge v0.1.0 — Developer Preview" --notes-file release-notes.md --prerelease
+          gh release view "$RELEASE_TAG" --repo "$REPO" --json url,isPrerelease,tagName,assets
