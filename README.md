@@ -91,3 +91,7 @@ Use the actual Git root and an uncredentialed `https://github.com/owner/repo` or
 ### Review the dashboard
 
 Successful **Dashboard browser smoke** runs attach desktop and mobile screenshots using a disposable example project and mock tool versions. The screenshots show the actual rendered UI, including a mock connected GitHub state, but no real provider account or user data. This browser test exercises workspace display, refresh, and missing-session behavior without calling any provider.
+
+### Try an actual local full-stack project
+
+[Local starter](examples/local-starter/) is a small, zero-dependency Node.js frontend and API for testing the installed toolchain. The ARM64/x86-64 managed-toolchain workflow builds Jarforge, registers a disposable Git checkout of this example, then runs the actual local HTTP tests using the bundled Node. No provider login or deployment is required.
