@@ -53,11 +53,22 @@ fn supported() -> bool {
 fn capture(mut input: impl Read + Send + 'static) -> mpsc::Receiver<Vec<u8>> {
     let (tx, rx) = mpsc::channel();
     thread::spawn(move || {
-        let mut result = Vec::new();
-        let _ = input
-            .by_ref()
-            .take(MAX_OUTPUT as u64)
-            .read_to_end(&mut result);
+        let mut result = Vec::with_capacity(MAX_OUTPUT);
+        let mut buffer = [0u8; 4096];
+        // Keep draining until EOF while retaining only a bounded prefix.
+        // Closing the pipe after the prefix can SIGPIPE a verbose but healthy
+        // version command (e.g. unzip -v on some Linux distributions).
+        loop {
+            match input.read(&mut buffer) {
+                Ok(0) => break,
+                Ok(n) => {
+                    let keep = n.min(MAX_OUTPUT.saturating_sub(result.len()));
+                    result.extend_from_slice(&buffer[..keep]);
+                }
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                Err(_) => break,
+            }
+        }
         let _ = tx.send(result);
     });
     rx
@@ -96,6 +107,7 @@ fn describe_version(bytes: &[u8]) -> Option<String> {
     line.split_whitespace().find_map(|word| {
         let token = word
             .trim_start_matches('v')
+            .trim_start_matches("jq-")
             .trim_matches(|c: char| c == ',' || c == '(' || c == ')');
         let numeric: String = token
             .chars()
@@ -333,6 +345,7 @@ mod tests {
             describe_version(b"git version 2.43\n").as_deref(),
             Some("2.43")
         );
+        assert_eq!(describe_version(b"jq-1.8.2\n").as_deref(), Some("1.8.2"));
         assert!(describe_version(b"access_token ghp_example123").is_none());
         assert!(describe_version(b"error").is_none());
         assert_eq!(json_string("a\n\"b\\c"), "\"a\\n\\\"b\\\\c\"");

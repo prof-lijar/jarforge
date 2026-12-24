@@ -5,12 +5,18 @@ on:
       - 'manifests/releases.tsv'
       - 'scripts/provision-tools.sh'
       - 'tests/provision-failure.sh'
+      - 'examples/local-starter/**'
+      - 'crates/cli/**'
+      - 'Cargo.lock'
       - '.github/workflows/toolchain-smoke.yml'
   push:
     branches: [master]
     paths:
       - 'manifests/releases.tsv'
       - 'scripts/provision-tools.sh'
+      - 'examples/local-starter/**'
+      - 'crates/cli/**'
+      - 'Cargo.lock'
       - '.github/workflows/toolchain-smoke.yml'
   workflow_dispatch:
 permissions:
@@ -36,3 +42,18 @@ jobs:
           node --version
           npm --version
           jq --version
+      - name: Local development workspace smoke with managed Node
+        run: |
+          export PATH="$RUNNER_TEMP/jarforge-managed/current/bin:$PATH"
+          rustup toolchain install 1.85.1 --profile minimal
+          cargo +1.85.1 fetch --locked
+          cargo +1.85.1 build --release --locked --offline
+          export XDG_CONFIG_HOME="$RUNNER_TEMP/jarforge-example-config"
+          export XDG_DATA_HOME="$RUNNER_TEMP/jarforge-example-data"
+          cp -a examples/local-starter "$RUNNER_TEMP/jarforge-local-starter"
+          git -C "$RUNNER_TEMP/jarforge-local-starter" init -q
+          git -C "$RUNNER_TEMP/jarforge-local-starter" remote add origin https://github.com/example/jarforge-local-starter.git
+          ./target/release/jarforge workspace add local-example "$RUNNER_TEMP/jarforge-local-starter"
+          ./target/release/jarforge workspace list
+          ./target/release/jarforge doctor --strict
+          npm --prefix "$RUNNER_TEMP/jarforge-local-starter" test
