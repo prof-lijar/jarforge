@@ -16,7 +16,9 @@ jobs:
       - name: Rust toolchain
         run: rustup toolchain install 1.85.1 --profile minimal
       - name: Build and test
-        run: cargo +1.85.1 test --locked --offline
+        run: |
+          cargo +1.85.1 fetch --locked
+          cargo +1.85.1 test --locked --offline
       - name: Bootstrap smoke test
         run: |
           rustup default 1.85.1

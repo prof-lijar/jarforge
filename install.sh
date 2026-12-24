@@ -36,7 +36,7 @@ fi
 if [[ "$(id -u)" == 0 ]]; then echo 'Run as your normal user, not root.' >&2; exit 1; fi
 command -v cargo >/dev/null || { echo 'Cargo is required for this source bootstrap. Install Rust from rust-lang.org/tools/install.' >&2; exit 1; }
 cd "$root"
-cargo build --release --locked --offline --target-dir "$root/target"
+cargo build --release --locked --target-dir "$root/target"
 source_binary="$root/target/release/jarforge"
 # Do not replace a different executable or follow a symlink by default.
 mkdir -p -- "$bin_dir"

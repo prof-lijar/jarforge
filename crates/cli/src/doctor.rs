@@ -125,11 +125,7 @@ fn probe(tool: Tool) -> Check {
         .env_clear()
         .env("LC_ALL", "C")
         .env("NO_COLOR", "1");
-    // Reject relative PATH entries, including an implicit current directory.
-    let path = env::var_os("PATH").unwrap_or_default();
-    let trusted_path =
-        env::join_paths(env::split_paths(&path).filter(|p| p.is_absolute())).unwrap_or_default();
-    cmd.env("PATH", trusted_path);
+    cmd.env("PATH", crate::paths::tool_path());
     for key in [
         "HOME",
         "USER",
@@ -195,7 +191,7 @@ fn probe(tool: Tool) -> Check {
     }
 }
 
-fn json_string(value: &str) -> String {
+pub(crate) fn json_string(value: &str) -> String {
     let mut s = String::from("\"");
     for c in value.chars() {
         match c {
@@ -214,9 +210,9 @@ fn json_string(value: &str) -> String {
     s
 }
 
-pub fn run_doctor(json: bool) -> bool {
+fn collect_checks() -> Vec<Check> {
     // Parallel checks cap total time near the per-probe timeout.
-    let checks = thread::scope(|scope| {
+    thread::scope(|scope| {
         let work: Vec<_> = tools()
             .into_iter()
             .map(|tool| scope.spawn(move || probe(tool)))
@@ -224,30 +220,46 @@ pub fn run_doctor(json: bool) -> bool {
         work.into_iter()
             .map(|h| h.join().expect("version worker"))
             .collect::<Vec<_>>()
-    });
-    let ready = supported()
+    })
+}
+
+fn ready(checks: &[Check]) -> bool {
+    supported()
         && checks
             .iter()
-            .all(|c| c.tool.profile != "core" || c.status == "found");
+            .all(|c| c.tool.profile != "core" || c.status == "found")
+}
+
+fn checks_json(checks: &[Check]) -> String {
+    let rows: Vec<_> = checks
+        .iter()
+        .map(|c| {
+            format!(
+                "{{\"id\":{},\"command\":{},\"profile\":{},\"status\":{},\"version\":{}}}",
+                json_string(c.tool.id),
+                json_string(c.tool.command),
+                json_string(c.tool.profile),
+                json_string(c.status),
+                c.version
+                    .as_deref()
+                    .map(json_string)
+                    .unwrap_or_else(|| "null".into())
+            )
+        })
+        .collect();
+    format!("{{\"os\":{},\"arch\":{},\"platform_supported\":{},\"core_tools_found\":{},\"auth_checked\":false,\"tools\":[{}]}}",
+            json_string(env::consts::OS), json_string(env::consts::ARCH), supported(), ready(checks), rows.join(","))
+}
+
+pub fn snapshot_json() -> String {
+    checks_json(&collect_checks())
+}
+
+pub fn run_doctor(json: bool) -> bool {
+    let checks = collect_checks();
+    let ready = ready(&checks);
     if json {
-        let rows: Vec<_> = checks
-            .iter()
-            .map(|c| {
-                format!(
-                    "{{\"id\":{},\"command\":{},\"profile\":{},\"status\":{},\"version\":{}}}",
-                    json_string(c.tool.id),
-                    json_string(c.tool.command),
-                    json_string(c.tool.profile),
-                    json_string(c.status),
-                    c.version
-                        .as_deref()
-                        .map(json_string)
-                        .unwrap_or_else(|| "null".into())
-                )
-            })
-            .collect();
-        println!("{{\"os\":{},\"arch\":{},\"platform_supported\":{},\"core_tools_found\":{},\"auth_checked\":false,\"tools\":[{}]}}",
-            json_string(env::consts::OS), json_string(env::consts::ARCH), supported(), ready, rows.join(","));
+        println!("{}", checks_json(&checks));
     } else {
         println!(
             "Jarforge doctor — {} / {}",
