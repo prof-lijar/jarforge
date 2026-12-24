@@ -11,7 +11,7 @@ Jarforge is separate from SuperJar and SuperJar Connector. Connector provides au
 - [Product requirements document (PRD)](docs/PRD.md)
 
 ## Status
-Early development. Source bootstrap and read-only CLI inventory are implemented. The local setup dashboard and official interactive CLI sign-in adapters are in development. Autonomous agents are not implemented yet. The initial target is Linux ARM64, followed by x86_64. No credentials or private user information belong in this public repository.
+Early development. Source bootstrap and read-only CLI inventory are implemented. The local setup dashboard and official interactive terminal sign-in adapters are implemented as a developer preview; live account verification remains pending. Autonomous agents are not implemented yet. The initial target is Linux ARM64, followed by x86_64. No credentials or private user information belong in this public repository.
 
 ## First development version (0.1.0)
 
@@ -62,3 +62,16 @@ jarforge connections
 ```
 
 Each connect command explicitly requests confirmation, runs the official interactive CLI login (provider browser/device flow), and verifies read-only access in a dedicated private Jarforge configuration profile. The dashboard's Refresh button displays the last verified account/status; it does not start a login itself or imply permission to deploy. Verify on demand to refresh status. Native provider login may grant broad access; evaluate provider consent carefully. Credential-store fallbacks may be plaintext within a user-only profile directory; this preview is not a credential broker for untrusted agents. No production or project writes are included. Live-account end-to-end testing and direct dashboard device-code dispatch are still pending.
+
+### Prebuilt development binaries
+
+Each successful **Prebuilt binaries** GitHub Actions run attaches native Linux ARM64 and x86-64 development binaries with SHA256 manifests. These are CI artifacts, not signed stable releases. Choose the artifact from the exact trusted commit and verify the digest against that artifact's manifest. A checksum authenticates bytes only relative to a trusted digest; an arbitrary downloaded checksum does not establish publisher identity.
+
+From a trusted Jarforge checkout, install the downloaded binary without a Rust compiler:
+
+```sh
+./install.sh --plan --binary /absolute/path/to/jarforge-linux-aarch64 --sha256 <trusted-sha256>
+./install.sh --install --binary /absolute/path/to/jarforge-linux-aarch64 --sha256 <trusted-sha256> --tools
+```
+
+Use the x86-64 artifact on x86-64 Linux. The local installer refuses a corrupt digest before execution and retains any existing different installation unless explicit replacement is requested. The host still needs the baseline OS tools described above.

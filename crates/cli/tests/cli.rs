@@ -28,6 +28,8 @@ fn run(args: &[&str], path: &Path) -> std::process::Output {
     Command::new(env!("CARGO_BIN_EXE_jarforge"))
         .args(args)
         .env("PATH", path)
+        .env("XDG_DATA_HOME", path.join("isolated-data"))
+        .env("XDG_CONFIG_HOME", path.join("isolated-config"))
         .env("GITHUB_TOKEN", "never-show-test-secret")
         .output()
         .unwrap()
