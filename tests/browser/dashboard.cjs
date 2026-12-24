@@ -23,7 +23,20 @@ async function main() {
     for (const [name, version] of Object.entries(tools)) {
       writeFileSync(path.join(fixturePath,name), '#!/bin/sh\nprintf "%s\\n" "'+name+' '+version+'"\n',{mode:0o755});
     }
-    child = spawn(binary, ["setup"], {env:{...env,PATH:fixturePath},stdio:["ignore","pipe","ignore"]});
+    writeFileSync(path.join(fixturePath,"gh"), `#!/bin/sh
+[ -z "$GH_TOKEN" ] || exit 90
+case "$1" in
+--version) printf 'gh version 2.108.0\n';;
+auth) [ "$GH_PROMPT_DISABLED" = 1 ] || exit 91
+printf '%s\n' 'private-provider-output=fixture-secret' >&2
+printf '%s\n' '! First copy your one-time code: ABCD-1234' >&2
+printf '%s\n' 'Open this URL to continue in your web browser: https://github.com/login/device' >&2
+/bin/sleep 4;;
+api) printf 'fixture-user\n';;
+*) exit 92;;
+esac
+`,{mode:0o755});
+    child = spawn(binary, ["setup"], {env:{...env,PATH:fixturePath,GH_TOKEN:"never-show-fixture-secret"},stdio:["ignore","pipe","ignore"]});
     const lines = readline.createInterface({input:child.stdout});
     secretURL = await new Promise((resolve,reject)=>{
       const timer=setTimeout(()=>reject(new Error("Setup did not start")),10000);
@@ -50,6 +63,16 @@ async function main() {
     const out=path.resolve(process.env.SCREENSHOT_DIR || "screenshots");
     mkdirSync(out,{recursive:true});
     await page.screenshot({path:path.join(out,"jarforge-desktop.png"),fullPage:true});
+    // Exercise the actual UI against a fake native CLI. Do not open the
+    // external provider URL; no real sign-in or account access occurs.
+    page.once("dialog",dialog=>dialog.accept());
+    await page.getByRole("button",{name:"Start GitHub browser sign-in"}).click();
+    await page.getByText("ABCD-1234",{exact:true}).waitFor();
+    assert.equal(await page.getByRole("link",{name:"Open official GitHub sign-in"}).getAttribute("href"),"https://github.com/login/device");
+    assert.equal(await page.getByText("private-provider-output",{exact:false}).count(),0);
+    await page.getByText("Last verified as fixture-user.",{exact:false}).waitFor();
+    assert.equal(await page.getByText("ABCD-1234",{exact:true}).count(),0);
+    await page.screenshot({path:path.join(out,"jarforge-connected-fixture.png"),fullPage:true});
     const mobile=await browser.newContext({viewport:{width:390,height:844},isMobile:true,deviceScaleFactor:1,hasTouch:true});
     const phone=await mobile.newPage();
     await phone.goto(secretURL);
@@ -60,7 +83,7 @@ async function main() {
     await noToken.goto(origin);
     await noToken.getByText("Setup link is missing or expired.",{exact:false}).waitFor();
     assert.equal(await noToken.getByRole("button",{name:"Refresh",exact:true}).isEnabled(),false);
-    console.log("Browser smoke passed: desktop, mobile, registry, refresh, missing-token behavior.");
+    console.log("Browser smoke passed: desktop, mobile, GitHub device-flow fixture, registry, refresh and missing-token behavior.");
   } finally {
     if(browser) await browser.close();
     if(child) { child.kill(); await new Promise(resolve=>{if(child.exitCode!==null||child.signalCode!==null)resolve();else child.once("exit",resolve)}); }

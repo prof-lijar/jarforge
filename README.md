@@ -11,7 +11,7 @@ Jarforge is separate from SuperJar and SuperJar Connector. Connector provides au
 - [Product requirements document (PRD)](docs/PRD.md)
 
 ## Status
-Early development. Source bootstrap and read-only CLI inventory are implemented. The local setup dashboard and official interactive terminal sign-in adapters are implemented as a developer preview; live account verification remains pending. Autonomous agents are not implemented yet. The initial target is Linux ARM64, followed by x86_64. No credentials or private user information belong in this public repository.
+Early development. Source bootstrap and read-only CLI inventory are implemented. The local setup dashboard, fresh-profile GitHub browser sign-in preview and official interactive terminal sign-in adapters are implemented; live account verification remains pending. Autonomous agents are not implemented yet. The initial target is Linux ARM64, followed by x86_64. No credentials or private user information belong in this public repository.
 
 ## First development version (0.1.0)
 
@@ -51,7 +51,7 @@ The release lock is reviewed periodically for security updates, then tested on b
 jarforge setup
 ```
 
-Open the temporary loopback URL the CLI prints; the session expires after fifteen minutes idle. For a headless device use an authorized SSH port forward of the exact printed port. The browser shows device/tool status and connection cards. It never collects passwords or persistent tokens. Copy the provider command shown on each card and run it in your terminal:
+Open the temporary loopback URL the CLI prints; the session expires after fifteen minutes idle. For a headless device use an authorized SSH port forward of the exact printed port. The browser shows device/tool status and connection cards. It never collects passwords or persistent tokens. For a fresh GitHub profile, **Start GitHub browser sign-in** launches the official native gh device flow, displays its short one-time user code and links only to GitHub's device verification page. Complete authorization yourself. Existing GitHub profiles and Supabase/Vercel still use the provider command shown on the card:
 
 ```sh
 jarforge connect github
@@ -61,7 +61,7 @@ jarforge verify github
 jarforge connections
 ```
 
-Each connect command explicitly requests confirmation, runs the official interactive CLI login (provider browser/device flow), and verifies read-only access in a dedicated private Jarforge configuration profile. The dashboard's Refresh button displays the last verified account/status; it does not start a login itself or imply permission to deploy. Verify on demand to refresh status. Native provider login may grant broad access; evaluate provider consent carefully. Credential-store fallbacks may be plaintext within a user-only profile directory; this preview is not a credential broker for untrusted agents. No production or project writes are included. Live-account end-to-end testing and direct dashboard device-code dispatch are still pending.
+Each connect command explicitly requests confirmation, runs the official interactive CLI login (provider browser/device flow), and verifies read-only access in a dedicated private Jarforge configuration profile. The dashboard's Refresh button displays the last verified account/status; it does not imply permission to deploy. The browser's explicit GitHub start action is the only login initiated from the dashboard; raw provider output and persistent credentials are never exposed. Verify on demand to refresh status. Native provider login may grant broad access; evaluate provider consent carefully. Credential-store fallbacks may be plaintext within a user-only profile directory; this preview is not a credential broker for untrusted agents. No production or project writes are included. The GitHub browser flow is tested against a deterministic fake native CLI (including cancellation, code redaction, and concurrent operation locking); real GitHub authorization is not yet verified. If the CLI output format changes or the isolated profile already exists, use the terminal flow. Direct browser initiation for Supabase/Vercel remains pending. Cancellation stops the pending initial native process; a verification already underway is not interrupted. If cancellation races with provider consent, the private profile may contain credentials and should be verified in the terminal; no previous profile is overwritten.
 
 ### Prebuilt development binaries
 
@@ -90,4 +90,4 @@ Use the actual Git root and an uncredentialed `https://github.com/owner/repo` or
 
 ### Review the dashboard
 
-Successful **Dashboard browser smoke** runs attach desktop and mobile screenshots using a disposable example project and mock tool versions. The screenshots show the actual rendered UI but no real provider account or user data. This browser test exercises workspace display, refresh, and missing-session behavior without calling any provider.
+Successful **Dashboard browser smoke** runs attach desktop and mobile screenshots using a disposable example project and mock tool versions. The screenshots show the actual rendered UI, including a mock connected GitHub state, but no real provider account or user data. This browser test exercises workspace display, refresh, and missing-session behavior without calling any provider.
